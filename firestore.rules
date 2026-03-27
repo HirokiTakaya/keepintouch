@@ -1,0 +1,41 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Users can only read/write their own profile
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Organization: only the owner can read/write
+    match /organizations/{orgId} {
+      allow read: if request.auth != null && isOrgMember(orgId);
+      allow create: if request.auth != null;
+      allow update, delete: if request.auth != null && isOrgOwner(orgId);
+
+      // Sub-collections: members, messages, templates
+      match /members/{memberId} {
+        allow read, write: if request.auth != null && isOrgMember(orgId);
+      }
+
+      match /messages/{messageId} {
+        allow read, write: if request.auth != null && isOrgMember(orgId);
+      }
+
+      match /templates/{templateId} {
+        allow read, write: if request.auth != null && isOrgMember(orgId);
+      }
+    }
+
+    // Helper: check if user belongs to this org
+    function isOrgMember(orgId) {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.organizationId == orgId;
+    }
+
+    // Helper: check if user is the org owner
+    function isOrgOwner(orgId) {
+      return get(/databases/$(database)/documents/organizations/$(orgId)).data.ownerUid == request.auth.uid;
+    }
+  }
+}
